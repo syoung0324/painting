@@ -308,7 +308,7 @@
       <button class="tool-btn" id="eraserBtn">🧽 橡皮擦</button>
     </div>
 
-    <!-- 固定 9 色選擇：深紅色、黃色、橘色、深藍色、深綠色、灰色、咖啡色、黑色、白色 -->
+    <!-- 固定 9 色選擇：深紅色、黃色、橘色、深藍色、深綠色、灰色、咖啡色、黑色、紫色 -->
     <div class="tool-group" id="swatches">
       <div class="swatch" style="background:#b71c1c" data-color="#b71c1c" title="深紅色"></div>
       <div class="swatch" style="background:#f1c40f" data-color="#f1c40f" title="黃色"></div>
@@ -318,7 +318,7 @@
       <div class="swatch" style="background:#7f8c8d" data-color="#7f8c8d" title="灰色"></div>
       <div class="swatch" style="background:#795548" data-color="#795548" title="咖啡色"></div>
       <div class="swatch active" style="background:#000000" data-color="#000000" title="黑色"></div>
-      <div class="swatch" style="background:#ffffff" data-color="#ffffff" title="白色"></div>
+      <div class="swatch" style="background:#8e44ad" data-color="#8e44ad" title="紫色"></div>
     </div>
 
     <!-- 筆觸粗細選單（僅畫筆模式顯示） -->
@@ -403,14 +403,14 @@
       { size: 14, name: '粗' }
     ];
     const ERASER_SIZE = 22;
-    const STREAM_INTERVAL_MS = 45; // 繪圖過程中每 45ms 即時串流寫入資料庫
+    const STREAM_INTERVAL_MS = 45;
 
     let canvasesList = [];
     let activeId = null;
     let editingTabId = null;
     let unsubscribeStrokes = null;
-    let localStrokeIds = new Set();        // 本地正在畫或已畫出的筆畫 ID
-    let strokeRenderedCounts = new Map();  // 記錄每筆遠端筆畫已渲染到第幾個座標點
+    let localStrokeIds = new Set();
+    let strokeRenderedCounts = new Map();
     let currentClearedAt = 0;
     let isInitializing = false;
 
@@ -455,7 +455,7 @@
       ctx.lineJoin = 'round';
     }
 
-    // 增量繪製遠端筆畫（從上次已畫的最後一點無縫接續到最新點）
+    // 增量繪製遠端筆畫
     function drawStrokeSegment(stroke, startIdx) {
       const pts = stroke.points;
       if (!pts || pts.length === 0 || startIdx >= pts.length) return;
@@ -588,7 +588,7 @@
       input.select();
     }
 
-    // 切換目前檢視的畫布並訂閱筆畫（含 added 與 modified 即時更新）
+    // 切換目前檢視的畫布並訂閱筆畫
     function switchCanvas(id) {
       if (activeId === id && unsubscribeStrokes) return;
       activeId = id;
@@ -614,7 +614,6 @@
             const strokeId = change.doc.id;
             const data = change.doc.data();
 
-            // 略過本地自己正在畫或已畫出的筆畫，避免重複疊加
             if (localStrokeIds.has(strokeId)) return;
             if ((data.timestamp || 0) < currentClearedAt) return;
 
@@ -724,7 +723,7 @@
       });
     }
 
-    // 繪圖事件處理（落筆立即同步 + 移動持續串流同步）
+    // 繪圖事件處理
     const startDraw = (e) => {
       if (!activeId) return;
       e.preventDefault();
@@ -733,13 +732,11 @@
       currentStrokePoints = [pos];
       lastSyncedPointCount = 0;
 
-      // 建立專屬筆畫文件參考並立即寫入第一點
       const strokesCol = collection(db, 'canvases', activeId, 'strokes');
       activeStrokeRef = doc(strokesCol);
       activeStrokeTimestamp = Date.now();
       localStrokeIds.add(activeStrokeRef.id);
 
-      // 本地畫面即時繪製
       ctx.save();
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
@@ -750,7 +747,6 @@
       ctx.lineTo(pos.x + 0.1, pos.y + 0.1);
       ctx.stroke();
 
-      // 落筆瞬間立即同步一次，並啟動定時串流同步
       syncActiveStrokeToFirestore(true);
       if (streamTimer) clearInterval(streamTimer);
       streamTimer = setInterval(() => {
@@ -764,7 +760,6 @@
       const pos = getPos(e);
       const lastPos = currentStrokePoints[currentStrokePoints.length - 1];
 
-      // 避免重複記錄完全相同的座標點
       if (!lastPos || lastPos.x !== pos.x || lastPos.y !== pos.y) {
         currentStrokePoints.push(pos);
         ctx.lineTo(pos.x, pos.y);
@@ -783,7 +778,6 @@
         streamTimer = null;
       }
 
-      // 抬筆時確保最後一段完整座標寫入資料庫
       syncActiveStrokeToFirestore(true);
 
       activeStrokeRef = null;
@@ -902,7 +896,7 @@
             <path d="M26.5 3.5 C28 5 28 7.5 26.5 9 L14.5 21 L11 17.5 L23 5.5 C24.5 4 25.5 3 26.5 3.5 Z" fill="#f5b041" stroke="#2c3e50" stroke-width="1.8" stroke-linejoin="round"/>
             <path d="M11 17.5 L14.5 21 L12 23.5 L8.5 20 Z" fill="#dfe6e9" stroke="#2c3e50" stroke-width="1.8" stroke-linejoin="round"/>
             <path d="M8.5 20 L12 23.5 C10.5 27.5 6 29.5 2 30 C2.5 26 4.5 21.5 8.5 20 Z" fill="${currentColor}" stroke="#2c3e50" stroke-width="1.8" stroke-linejoin="round"/>
-            <circle cx="8" cy="23.5" r="1" fill="${currentColor === '#ffffff' ? '#b2bec3' : '#ffffff'}" opacity="0.8"/>
+            <circle cx="8" cy="23.5" r="1" fill="#ffffff" opacity="0.8"/>
           </svg>
         `.trim();
         const encoded = encodeURIComponent(brushSvg);
