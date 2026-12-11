@@ -27,7 +27,6 @@
       padding: 8px 12px 0;
       gap: 6px;
       overflow-x: auto;
-      flex-shrink: 0;
     }
     .tab {
       display: flex;
@@ -134,7 +133,6 @@
       border-bottom: 1px solid #dcdde1;
       box-shadow: 0 2px 4px rgba(0,0,0,0.04);
       z-index: 10;
-      flex-shrink: 0;
     }
     .tool-group {
       display: flex;
@@ -277,16 +275,18 @@
       display: flex;
       justify-content: center;
       align-items: center;
-      padding: 12px;
-      overflow: hidden;
+      padding: 16px;
+      overflow: auto;
       touch-action: none;
     }
     canvas {
-      display: block;
       background: #ffffff;
       box-shadow: 0 4px 16px rgba(0,0,0,0.1);
       border-radius: 4px;
       cursor: var(--canvas-cursor);
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
     }
   </style>
 </head>
@@ -357,7 +357,8 @@
       updateDoc,
       getDocs,
       onSnapshot,
-      serverTimestamp,
+      query,
+      orderBy,
       writeBatch
     } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
@@ -381,7 +382,6 @@
     const addCanvasBtn = document.getElementById('addCanvasBtn');
     const syncStatus = document.getElementById('syncStatus');
     const syncText = document.getElementById('syncText');
-    const workspace = document.getElementById('workspace');
     const canvas = document.getElementById('mainCanvas');
     const ctx = canvas.getContext('2d');
     const brushBtn = document.getElementById('brushBtn');
@@ -403,55 +403,26 @@
       { size: 14, name: '粗' }
     ];
     const ERASER_SIZE = 22;
-    const CANVAS_W = 960;
-    const CANVAS_H = 620;
-    const STREAM_INTERVAL_MS = 40;
+    const STREAM_INTERVAL_MS = 45;
 
     let canvasesList = [];
     let activeId = null;
     let editingTabId = null;
     let unsubscribeStrokes = null;
-    let isInitializing = false;
-
-    // 權威筆畫狀態表
-    let strokesMap = new Map();
-    let currentClearEpoch = 0;
+    let localStrokeIds = new Set();
+    let strokeRenderedCounts = new Map();
     let currentClearedAt = 0;
-    let redrawScheduled = false;
+    let isInitializing = false;
 
     let currentTool = 'brush';
     let currentColor = '#000000';
     let selectedBrushSize = 4;
     let isDrawing = false;
-
-    // 正在繪製中的本地筆畫狀態
-    let activeStroke = null;
+    let currentStrokePoints = [];
+    let activeStrokeRef = null;
+    let activeStrokeTimestamp = 0;
+    let lastSyncedPointCount = 0;
     let streamTimer = null;
-
-    // 精準等比例縮放畫布，確保手機與電腦的顯示比例與觸控座標完全一致
-    function fitCanvasToWorkspace() {
-      const style = getComputedStyle(workspace);
-      const padX = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
-      const padY = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
-      const availW = Math.max(100, workspace.clientWidth - padX);
-      const availH = Math.max(100, workspace.clientHeight - padY);
-
-      const ratio = CANVAS_W / CANVAS_H;
-      let renderW = availW;
-      let renderH = renderW / ratio;
-
-      if (renderH > availH) {
-        renderH = availH;
-        renderW = renderH * ratio;
-      }
-
-      canvas.style.width = `${Math.floor(renderW)}px`;
-      canvas.style.height = `${Math.floor(renderH)}px`;
-    }
-
-    const resizeObserver = new ResizeObserver(() => fitCanvasToWorkspace());
-    resizeObserver.observe(workspace);
-    window.addEventListener('resize', fitCanvasToWorkspace);
 
     // 取得目前實際使用的筆觸粗細
     function getActiveSize() {
@@ -476,18 +447,18 @@
       syncText.textContent = text;
     }
 
-    // 將 Firestore Timestamp 或數字轉為統一毫秒數
-    function toMillis(val) {
-      if (!val) return 0;
-      if (typeof val === 'number') return val;
-      if (typeof val.toMillis === 'function') return val.toMillis();
-      return 0;
+    // 清空本地畫布畫面
+    function resetCanvasSurface() {
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
     }
 
-    // 繪製單一完整筆畫路徑
-    function renderFullStroke(stroke) {
+    // 增量繪製遠端筆畫
+    function drawStrokeSegment(stroke, startIdx) {
       const pts = stroke.points;
-      if (!pts || pts.length === 0) return;
+      if (!pts || pts.length === 0 || startIdx >= pts.length) return;
 
       ctx.save();
       ctx.lineCap = 'round';
@@ -496,11 +467,13 @@
       ctx.strokeStyle = stroke.tool === 'eraser' ? '#ffffff' : (stroke.color || '#000000');
 
       ctx.beginPath();
-      ctx.moveTo(pts[0].x, pts[0].y);
       if (pts.length === 1) {
+        ctx.moveTo(pts[0].x, pts[0].y);
         ctx.lineTo(pts[0].x + 0.1, pts[0].y + 0.1);
       } else {
-        for (let i = 1; i < pts.length; i++) {
+        const from = Math.max(0, startIdx - 1);
+        ctx.moveTo(pts[from].x, pts[from].y);
+        for (let i = from + 1; i < pts.length; i++) {
           ctx.lineTo(pts[i].x, pts[i].y);
         }
       }
@@ -508,40 +481,12 @@
       ctx.restore();
     }
 
-    // 依時間與 ID 進行決定性完整重繪，確保所有裝置畫面完全一致
-    function scheduleCanvasRedraw() {
-      if (redrawScheduled) return;
-      redrawScheduled = true;
-
-      requestAnimationFrame(() => {
-        redrawScheduled = false;
-
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
-
-        const merged = new Map(strokesMap);
-        if (activeStroke && activeStroke.canvasId === activeId) {
-          merged.set(activeStroke.id, activeStroke);
-        }
-
-        const orderedStrokes = Array.from(merged.values())
-          .filter(s => (s.clearEpoch || 0) >= currentClearEpoch && s.orderTime >= currentClearedAt)
-          .sort((a, b) => {
-            if (a.orderTime !== b.orderTime) return a.orderTime - b.orderTime;
-            return a.id.localeCompare(b.id);
-          });
-
-        for (const stroke of orderedStrokes) {
-          renderFullStroke(stroke);
-        }
-      });
-    }
-
-    // 直接監聽整個 canvases 集合（不使用 orderBy 避免不同時間格式被過濾）
+    // 監聽 Firestore 畫布清單
     const canvasesCol = collection(db, 'canvases');
+    const canvasesQuery = query(canvasesCol, orderBy('createdAt', 'asc'));
 
-    onSnapshot(canvasesCol, async (snapshot) => {
-      setSyncState('online', '已連線・跨裝置即時同步');
+    onSnapshot(canvasesQuery, async (snapshot) => {
+      setSyncState('online', '已連線・無延遲即時同步');
 
       if (snapshot.empty && !isInitializing) {
         isInitializing = true;
@@ -550,30 +495,21 @@
         return;
       }
 
-      canvasesList = snapshot.docs
-        .map(d => {
-          const data = d.data({ serverTimestamps: 'estimate' });
-          return {
-            id: d.id,
-            ...data,
-            _sortTime: toMillis(data.createdAt)
-          };
-        })
-        .sort((a, b) => {
-          if (a._sortTime !== b._sortTime) return a._sortTime - b._sortTime;
-          return a.id.localeCompare(b.id);
-        });
+      canvasesList = snapshot.docs.map(d => ({
+        id: d.id,
+        ...d.data()
+      }));
 
       const activeCanvasObj = canvasesList.find(c => c.id === activeId);
       if (!activeCanvasObj && canvasesList.length > 0) {
         switchCanvas(canvasesList[0].id);
       } else if (activeCanvasObj) {
-        const newClearEpoch = activeCanvasObj.clearEpoch || 0;
         const newClearedAt = activeCanvasObj.clearedAt || 0;
-        if (newClearEpoch !== currentClearEpoch || newClearedAt !== currentClearedAt) {
-          currentClearEpoch = newClearEpoch;
+        if (newClearedAt !== currentClearedAt) {
           currentClearedAt = newClearedAt;
-          scheduleCanvasRedraw();
+          localStrokeIds.clear();
+          strokeRenderedCounts.clear();
+          resetCanvasSurface();
         }
       }
 
@@ -592,8 +528,7 @@
       const newDocRef = doc(canvasesCol);
       await setDoc(newDocRef, {
         name,
-        createdAt: serverTimestamp(),
-        clearEpoch: 0,
+        createdAt: Date.now(),
         clearedAt: 0
       });
       switchCanvas(newDocRef.id);
@@ -653,7 +588,7 @@
       input.select();
     }
 
-    // 切換目前檢視的畫布並直接監聽整個 strokes 子集合（不設 orderBy 限制）
+    // 切換目前檢視的畫布並訂閱筆畫
     function switchCanvas(id) {
       if (activeId === id && unsubscribeStrokes) return;
       activeId = id;
@@ -665,56 +600,32 @@
       }
 
       const targetCanvas = canvasesList.find(c => c.id === id);
-      currentClearEpoch = targetCanvas ? (targetCanvas.clearEpoch || 0) : 0;
       currentClearedAt = targetCanvas ? (targetCanvas.clearedAt || 0) : 0;
-      strokesMap.clear();
-      scheduleCanvasRedraw();
+      localStrokeIds.clear();
+      strokeRenderedCounts.clear();
+      resetCanvasSurface();
 
       const strokesCol = collection(db, 'canvases', id, 'strokes');
+      const strokesQuery = query(strokesCol, orderBy('timestamp', 'asc'));
 
-      unsubscribeStrokes = onSnapshot(strokesCol, (snapshot) => {
-        let changed = false;
-
+      unsubscribeStrokes = onSnapshot(strokesQuery, (snapshot) => {
         snapshot.docChanges().forEach((change) => {
-          const strokeId = change.doc.id;
-          if (change.type === 'removed') {
-            if (strokesMap.delete(strokeId)) changed = true;
-            return;
+          if (change.type === 'added' || change.type === 'modified') {
+            const strokeId = change.doc.id;
+            const data = change.doc.data();
+
+            if (localStrokeIds.has(strokeId)) return;
+            if ((data.timestamp || 0) < currentClearedAt) return;
+
+            const pts = data.points || [];
+            const alreadyRendered = strokeRenderedCounts.get(strokeId) || 0;
+
+            if (pts.length > alreadyRendered) {
+              drawStrokeSegment(data, alreadyRendered);
+              strokeRenderedCounts.set(strokeId, pts.length);
+            }
           }
-
-          // 若是本地正在畫的同一筆，保留本地最新座標直到抬筆完成
-          if (activeStroke && activeStroke.id === strokeId) return;
-
-          const existing = strokesMap.get(strokeId);
-          // 若本地剛抬筆、最後一段座標還在排隊上傳中，暫不讓舊快照覆蓋
-          if (existing && (existing.syncInFlight || existing.pendingSync)) return;
-
-          const data = change.doc.data({ serverTimestamps: 'estimate' });
-          const incomingPts = data.points || [];
-          if (existing && incomingPts.length < existing.points.length) {
-            return;
-          }
-
-          const orderTime = toMillis(data.createdAt) || toMillis(data.timestamp) || 0;
-
-          strokesMap.set(strokeId, {
-            id: strokeId,
-            points: incomingPts,
-            color: data.color || '#000000',
-            size: data.size || 4,
-            tool: data.tool || 'brush',
-            clearEpoch: data.clearEpoch || 0,
-            orderTime
-          });
-          changed = true;
         });
-
-        if (changed) {
-          scheduleCanvasRedraw();
-        }
-      }, (err) => {
-        console.error('監聽筆畫失敗:', err);
-        setSyncState('error', '筆畫同步中斷');
       });
     }
 
@@ -778,64 +689,38 @@
       });
     }
 
-    // 換算畫布 960x620 邏輯座標
+    // 換算畫布邏輯座標
     function getPos(e) {
       const rect = canvas.getBoundingClientRect();
       const clientX = e.touches ? e.touches[0].clientX : e.clientX;
       const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-      const rawX = ((clientX - rect.left) / rect.width) * CANVAS_W;
-      const rawY = ((clientY - rect.top) / rect.height) * CANVAS_H;
+      const scaleX = canvas.width / rect.width;
+      const scaleY = canvas.height / rect.height;
       return {
-        x: Math.max(0, Math.min(CANVAS_W, Math.round(rawX * 10) / 10)),
-        y: Math.max(0, Math.min(CANVAS_H, Math.round(rawY * 10) / 10))
+        x: Math.round((clientX - rect.left) * scaleX * 10) / 10,
+        y: Math.round((clientY - rect.top) * scaleY * 10) / 10
       };
     }
 
-    // 獨立筆畫串流寫入：每筆筆畫自行維護傳輸佇列，絕不互搶或遺漏
-    function flushStrokeSync(stroke) {
-      if (!stroke) return;
-      if (stroke.syncInFlight) {
-        stroke.pendingSync = true;
-        return;
-      }
+    // 將目前筆畫累積座標即時寫入 Firestore
+    function syncActiveStrokeToFirestore(force = false) {
+      if (!activeStrokeRef || currentStrokePoints.length === 0) return;
+      if (!force && currentStrokePoints.length === lastSyncedPointCount) return;
 
-      stroke.syncInFlight = true;
-      stroke.pendingSync = false;
-      stroke.lastSyncedLen = stroke.points.length;
+      lastSyncedPointCount = currentStrokePoints.length;
+      const payload = {
+        points: [...currentStrokePoints],
+        color: currentColor,
+        size: getActiveSize(),
+        tool: currentTool,
+        clientId,
+        timestamp: activeStrokeTimestamp
+      };
 
-      const ref = doc(db, 'canvases', stroke.canvasId, 'strokes', stroke.id);
-      const isFirstWrite = !stroke.createdSent;
-      stroke.createdSent = true;
-
-      const payload = isFirstWrite
-        ? {
-            points: [...stroke.points],
-            color: stroke.color,
-            size: stroke.size,
-            tool: stroke.tool,
-            clientId,
-            clearEpoch: stroke.clearEpoch,
-            timestamp: stroke.orderTime,
-            createdAt: serverTimestamp()
-          }
-        : {
-            points: [...stroke.points]
-          };
-
-      setDoc(ref, payload, { merge: true })
-        .then(() => {
-          setSyncState('online', '已連線・跨裝置即時同步');
-        })
-        .catch((err) => {
-          console.error('即時同步筆畫失敗:', err);
-          setSyncState('error', '同步異常');
-        })
-        .finally(() => {
-          stroke.syncInFlight = false;
-          if (stroke.pendingSync || stroke.points.length > stroke.lastSyncedLen) {
-            flushStrokeSync(stroke);
-          }
-        });
+      setDoc(activeStrokeRef, payload).catch((err) => {
+        console.error('即時同步筆畫失敗:', err);
+        setSyncState('error', '同步異常');
+      });
     }
 
     // 繪圖事件處理
@@ -844,65 +729,60 @@
       e.preventDefault();
       isDrawing = true;
       const pos = getPos(e);
+      currentStrokePoints = [pos];
+      lastSyncedPointCount = 0;
 
       const strokesCol = collection(db, 'canvases', activeId, 'strokes');
-      const newRef = doc(strokesCol);
+      activeStrokeRef = doc(strokesCol);
+      activeStrokeTimestamp = Date.now();
+      localStrokeIds.add(activeStrokeRef.id);
 
-      activeStroke = {
-        id: newRef.id,
-        canvasId: activeId,
-        points: [pos],
-        color: currentColor,
-        size: getActiveSize(),
-        tool: currentTool,
-        clearEpoch: currentClearEpoch,
-        orderTime: Date.now(),
-        createdSent: false,
-        syncInFlight: false,
-        pendingSync: false,
-        lastSyncedLen: 0
-      };
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = getActiveSize();
+      ctx.strokeStyle = currentTool === 'eraser' ? '#ffffff' : currentColor;
+      ctx.beginPath();
+      ctx.moveTo(pos.x, pos.y);
+      ctx.lineTo(pos.x + 0.1, pos.y + 0.1);
+      ctx.stroke();
 
-      scheduleCanvasRedraw();
-      flushStrokeSync(activeStroke);
-
+      syncActiveStrokeToFirestore(true);
       if (streamTimer) clearInterval(streamTimer);
       streamTimer = setInterval(() => {
-        if (activeStroke && activeStroke.points.length > activeStroke.lastSyncedLen) {
-          flushStrokeSync(activeStroke);
-        }
+        syncActiveStrokeToFirestore(false);
       }, STREAM_INTERVAL_MS);
     };
 
     const moveDraw = (e) => {
-      if (!isDrawing || !activeStroke) return;
+      if (!isDrawing) return;
       e.preventDefault();
       const pos = getPos(e);
-      const pts = activeStroke.points;
-      const lastPos = pts[pts.length - 1];
+      const lastPos = currentStrokePoints[currentStrokePoints.length - 1];
 
       if (!lastPos || lastPos.x !== pos.x || lastPos.y !== pos.y) {
-        pts.push(pos);
-        scheduleCanvasRedraw();
+        currentStrokePoints.push(pos);
+        ctx.lineTo(pos.x, pos.y);
+        ctx.stroke();
       }
     };
 
     const endDraw = () => {
       if (!isDrawing) return;
       isDrawing = false;
+      ctx.closePath();
+      ctx.restore();
 
       if (streamTimer) {
         clearInterval(streamTimer);
         streamTimer = null;
       }
 
-      if (activeStroke) {
-        const finishedStroke = activeStroke;
-        strokesMap.set(finishedStroke.id, finishedStroke);
-        activeStroke = null;
-        flushStrokeSync(finishedStroke);
-        scheduleCanvasRedraw();
-      }
+      syncActiveStrokeToFirestore(true);
+
+      activeStrokeRef = null;
+      currentStrokePoints = [];
+      lastSyncedPointCount = 0;
     };
 
     canvas.addEventListener('mousedown', startDraw);
@@ -917,13 +797,14 @@
     clearBtn.onclick = async () => {
       if (!activeId) return;
       try {
-        const nextEpoch = currentClearEpoch + 1;
-        currentClearEpoch = nextEpoch;
-        strokesMap.clear();
-        scheduleCanvasRedraw();
+        const now = Date.now();
+        currentClearedAt = now;
+        localStrokeIds.clear();
+        strokeRenderedCounts.clear();
+        resetCanvasSurface();
 
         await updateDoc(doc(db, 'canvases', activeId), {
-          clearEpoch: nextEpoch
+          clearedAt: now
         });
 
         const strokesSnap = await getDocs(collection(db, 'canvases', activeId, 'strokes'));
@@ -1034,8 +915,7 @@
     }
 
     // 初始化介面
-    fitCanvasToWorkspace();
-    scheduleCanvasRedraw();
+    resetCanvasSurface();
     renderSizeMenu();
     updateSizeDisplay();
     updateCursor();
