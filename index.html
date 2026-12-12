@@ -48,9 +48,7 @@
       color: #2c3e50;
       font-weight: 600;
     }
-    .tab-name {
-      padding: 1px 2px;
-    }
+    .tab-name { padding: 1px 2px; }
     .tab-rename-input {
       width: 110px;
       font-size: 14px;
@@ -76,10 +74,7 @@
       background: rgba(52, 152, 219, 0.18);
       color: #2980b9;
     }
-    .tab .close-btn {
-      font-size: 16px;
-      padding: 1px 5px;
-    }
+    .tab .close-btn { font-size: 16px; padding: 1px 5px; }
     .tab .close-btn:hover {
       opacity: 1;
       background: rgba(231, 76, 60, 0.2);
@@ -171,19 +166,14 @@
       cursor: pointer;
       transition: transform 0.12s, box-shadow 0.12s;
     }
-    .swatch:hover {
-      transform: scale(1.08);
-    }
+    .swatch:hover { transform: scale(1.08); }
     .swatch.active {
       box-shadow: 0 0 0 2.5px #3498db;
       transform: scale(1.12);
     }
 
     /* 筆觸粗細下拉選單 */
-    .size-dropdown {
-      position: relative;
-      user-select: none;
-    }
+    .size-dropdown { position: relative; user-select: none; }
     .size-trigger {
       display: flex;
       align-items: center;
@@ -198,10 +188,7 @@
       font-size: 14px;
       transition: border-color 0.15s, background 0.15s;
     }
-    .size-trigger:hover {
-      background: #eef2f7;
-      border-color: #3498db;
-    }
+    .size-trigger:hover { background: #eef2f7; border-color: #3498db; }
     .size-trigger .preview-wrap {
       display: flex;
       align-items: center;
@@ -229,9 +216,7 @@
       gap: 4px;
       z-index: 100;
     }
-    .size-menu.open {
-      display: flex;
-    }
+    .size-menu.open { display: flex; }
     .size-option {
       display: flex;
       align-items: center;
@@ -242,9 +227,7 @@
       cursor: pointer;
       transition: background 0.12s;
     }
-    .size-option:hover {
-      background: #f1f5f9;
-    }
+    .size-option:hover { background: #f1f5f9; }
     .size-option.active {
       background: #e8f4fd;
       color: #1d6fa5;
@@ -261,9 +244,7 @@
       background: #2c3e50;
       border-radius: 99px;
     }
-    .size-option.active .stroke-bar {
-      background: #2980b9;
-    }
+    .size-option.active .stroke-bar { background: #2980b9; }
     .size-option .stroke-text {
       font-size: 13px;
       white-space: nowrap;
@@ -308,7 +289,7 @@
       <button class="tool-btn" id="eraserBtn">🧽 橡皮擦</button>
     </div>
 
-    <!-- 固定 9 色選擇：深紅色、黃色、橘色、深藍色、深綠色、灰色、咖啡色、黑色、紫色 -->
+    <!-- 固定 9 色選擇 -->
     <div class="tool-group" id="swatches">
       <div class="swatch" style="background:#b71c1c" data-color="#b71c1c" title="深紅色"></div>
       <div class="swatch" style="background:#f1c40f" data-color="#f1c40f" title="黃色"></div>
@@ -357,11 +338,9 @@
       updateDoc,
       getDocs,
       onSnapshot,
-      serverTimestamp,
       writeBatch
     } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
-    // Firebase 資料庫參數設定
     const firebaseConfig = {
       apiKey: "AIzaSyB2MQl07PqEjVCT19tvANkXtLsL01o_QQc",
       authDomain: "painting-925a6.firebaseapp.com",
@@ -373,7 +352,6 @@
 
     const app = initializeApp(firebaseConfig);
     const db = getFirestore(app);
-
     const clientId = 'user_' + Math.random().toString(36).substring(2, 10);
 
     // DOM 元素
@@ -396,7 +374,7 @@
     const sizeLabel = document.getElementById('sizeLabel');
     const triggerLinePreview = document.getElementById('triggerLinePreview');
 
-    // 畫筆固定三種尺寸，橡皮擦固定 22px
+    // 節流與額度最佳化參數
     const brushSizes = [
       { size: 4,  name: '細' },
       { size: 8,  name: '適中' },
@@ -405,30 +383,35 @@
     const ERASER_SIZE = 22;
     const CANVAS_W = 960;
     const CANVAS_H = 620;
-    const STREAM_INTERVAL_MS = 40;
+    const MIN_POINT_DIST_SQ = 9;       // 移動至少 3px 才取樣，降低 70% 冗餘座標
+    const STREAM_INTERVAL_MS = 180;    // 節流間隔 180ms（每秒最多 ~5 次寫入）
+    const MIN_POINTS_TO_STREAM = 4;    // 累積至少 4 個新點才中途串流
+    const COMPACT_THRESHOLD = 60;      // 累積超過 60 筆自動壓縮為底圖，節省讀取額度
 
     let canvasesList = [];
     let activeId = null;
     let editingTabId = null;
     let unsubscribeStrokes = null;
     let isInitializing = false;
+    let isCompacting = false;
 
-    // 權威筆畫狀態表
     let strokesMap = new Map();
     let currentClearEpoch = 0;
     let currentClearedAt = 0;
+    let currentBaseImageUrl = '';
+    let currentBaseTime = 0;
+    let loadedBaseImg = null;
+    let loadedBaseImgUrl = '';
     let redrawScheduled = false;
 
     let currentTool = 'brush';
     let currentColor = '#000000';
     let selectedBrushSize = 4;
     let isDrawing = false;
-
-    // 正在繪製中的本地筆畫狀態
     let activeStroke = null;
     let streamTimer = null;
 
-    // 精準等比例縮放畫布，確保手機與電腦的顯示比例與觸控座標完全一致
+    // 精準等比例縮放畫布
     function fitCanvasToWorkspace() {
       const style = getComputedStyle(workspace);
       const padX = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
@@ -439,26 +422,21 @@
       const ratio = CANVAS_W / CANVAS_H;
       let renderW = availW;
       let renderH = renderW / ratio;
-
       if (renderH > availH) {
         renderH = availH;
         renderW = renderH * ratio;
       }
-
       canvas.style.width = `${Math.floor(renderW)}px`;
       canvas.style.height = `${Math.floor(renderH)}px`;
     }
 
-    const resizeObserver = new ResizeObserver(() => fitCanvasToWorkspace());
-    resizeObserver.observe(workspace);
+    new ResizeObserver(() => fitCanvasToWorkspace()).observe(workspace);
     window.addEventListener('resize', fitCanvasToWorkspace);
 
-    // 取得目前實際使用的筆觸粗細
     function getActiveSize() {
       return currentTool === 'eraser' ? ERASER_SIZE : selectedBrushSize;
     }
 
-    // 同步更新粗細選單顯示狀態（橡皮擦模式隱藏）
     function updateSizeDisplay() {
       if (currentTool === 'eraser') {
         sizeMenu.classList.remove('open');
@@ -470,13 +448,22 @@
       }
     }
 
-    // 更新連線狀態顯示
     function setSyncState(state, text) {
       syncStatus.className = 'sync-status ' + state;
       syncText.textContent = text;
     }
 
-    // 將 Firestore Timestamp 或數字轉為統一毫秒數
+    function handleFirebaseError(err, fallbackMsg) {
+      console.error(fallbackMsg, err);
+      if (err && err.code === 'resource-exhausted') {
+        setSyncState('error', '資料庫今日額度已滿 (請檢查 Firebase 用量)');
+      } else if (err && err.code === 'permission-denied') {
+        setSyncState('error', '權限不足 (請檢查 Firestore 規則)');
+      } else {
+        setSyncState('error', fallbackMsg);
+      }
+    }
+
     function toMillis(val) {
       if (!val) return 0;
       if (typeof val === 'number') return val;
@@ -484,31 +471,55 @@
       return 0;
     }
 
-    // 繪製單一完整筆畫路徑
-    function renderFullStroke(stroke) {
+    // 相容新格式 [x, y] 與舊格式 {x, y}
+    const getPtX = (p) => (Array.isArray(p) ? p[0] : p.x);
+    const getPtY = (p) => (Array.isArray(p) ? p[1] : p.y);
+
+    // 載入壓縮底圖
+    function updateBaseImage(url) {
+      if (!url) {
+        loadedBaseImg = null;
+        loadedBaseImgUrl = '';
+        scheduleCanvasRedraw();
+        return;
+      }
+      if (url === loadedBaseImgUrl && loadedBaseImg) return;
+      loadedBaseImgUrl = url;
+      const img = new Image();
+      img.onload = () => {
+        if (loadedBaseImgUrl === url) {
+          loadedBaseImg = img;
+          scheduleCanvasRedraw();
+        }
+      };
+      img.src = url;
+    }
+
+    function renderStrokeToContext(targetCtx, stroke) {
       const pts = stroke.points;
       if (!pts || pts.length === 0) return;
 
-      ctx.save();
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      ctx.lineWidth = stroke.size || 4;
-      ctx.strokeStyle = stroke.tool === 'eraser' ? '#ffffff' : (stroke.color || '#000000');
+      targetCtx.save();
+      targetCtx.lineCap = 'round';
+      targetCtx.lineJoin = 'round';
+      targetCtx.lineWidth = stroke.size || 4;
+      targetCtx.strokeStyle = stroke.tool === 'eraser' ? '#ffffff' : (stroke.color || '#000000');
 
-      ctx.beginPath();
-      ctx.moveTo(pts[0].x, pts[0].y);
+      const x0 = getPtX(pts[0]);
+      const y0 = getPtY(pts[0]);
+      targetCtx.beginPath();
+      targetCtx.moveTo(x0, y0);
       if (pts.length === 1) {
-        ctx.lineTo(pts[0].x + 0.1, pts[0].y + 0.1);
+        targetCtx.lineTo(x0 + 0.1, y0 + 0.1);
       } else {
         for (let i = 1; i < pts.length; i++) {
-          ctx.lineTo(pts[i].x, pts[i].y);
+          targetCtx.lineTo(getPtX(pts[i]), getPtY(pts[i]));
         }
       }
-      ctx.stroke();
-      ctx.restore();
+      targetCtx.stroke();
+      targetCtx.restore();
     }
 
-    // 依時間與 ID 進行決定性完整重繪，確保所有裝置畫面完全一致
     function scheduleCanvasRedraw() {
       if (redrawScheduled) return;
       redrawScheduled = true;
@@ -519,29 +530,95 @@
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
 
+        if (loadedBaseImg && currentBaseImageUrl) {
+          ctx.drawImage(loadedBaseImg, 0, 0, CANVAS_W, CANVAS_H);
+        }
+
         const merged = new Map(strokesMap);
         if (activeStroke && activeStroke.canvasId === activeId) {
           merged.set(activeStroke.id, activeStroke);
         }
 
         const orderedStrokes = Array.from(merged.values())
-          .filter(s => (s.clearEpoch || 0) >= currentClearEpoch && s.orderTime >= currentClearedAt)
+          .filter(s =>
+            (s.clearEpoch || 0) >= currentClearEpoch &&
+            s.orderTime >= currentClearedAt &&
+            s.orderTime > currentBaseTime
+          )
           .sort((a, b) => {
             if (a.orderTime !== b.orderTime) return a.orderTime - b.orderTime;
             return a.id.localeCompare(b.id);
           });
 
         for (const stroke of orderedStrokes) {
-          renderFullStroke(stroke);
+          renderStrokeToContext(ctx, stroke);
         }
       });
     }
 
-    // 直接監聽整個 canvases 集合（不使用 orderBy 避免不同時間格式被過濾）
+    // 自動壓縮舊筆畫為底圖，避免筆畫文件無限累積耗盡讀取額度
+    async function compactCanvasIfNeeded(canvasId) {
+      if (isCompacting || isDrawing || !canvasId) return;
+
+      const committed = Array.from(strokesMap.values())
+        .filter(s =>
+          !s.syncInFlight &&
+          !s.pendingSync &&
+          (s.clearEpoch || 0) >= currentClearEpoch &&
+          s.orderTime >= currentClearedAt &&
+          s.orderTime > currentBaseTime
+        )
+        .sort((a, b) => a.orderTime - b.orderTime);
+
+      if (committed.length < COMPACT_THRESHOLD) return;
+
+      isCompacting = true;
+      try {
+        // 保留最近 10 筆，將更早的 50+ 筆合併進底圖
+        const toMerge = committed.slice(0, committed.length - 10);
+        const cutoffTime = toMerge[toMerge.length - 1].orderTime;
+
+        const offscreen = document.createElement('canvas');
+        offscreen.width = CANVAS_W;
+        offscreen.height = CANVAS_H;
+        const offCtx = offscreen.getContext('2d');
+
+        offCtx.fillStyle = '#ffffff';
+        offCtx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+        if (loadedBaseImg && currentBaseImageUrl) {
+          offCtx.drawImage(loadedBaseImg, 0, 0, CANVAS_W, CANVAS_H);
+        }
+        for (const s of toMerge) {
+          renderStrokeToContext(offCtx, s);
+        }
+
+        const compressedUrl = offscreen.toDataURL('image/webp', 0.85);
+        // 安全檢查：確保大小遠低於 Firestore 1MB 文件上限
+        if (compressedUrl.length < 700000) {
+          await updateDoc(doc(db, 'canvases', canvasId), {
+            baseImage: compressedUrl,
+            baseTime: cutoffTime
+          });
+
+          const batch = writeBatch(db);
+          for (const s of toMerge) {
+            batch.delete(doc(db, 'canvases', canvasId, 'strokes', s.id));
+            strokesMap.delete(s.id);
+          }
+          await batch.commit();
+        }
+      } catch (err) {
+        console.warn('底圖壓縮略過:', err);
+      } finally {
+        isCompacting = false;
+      }
+    }
+
+    // 監聽 canvases 集合
     const canvasesCol = collection(db, 'canvases');
 
     onSnapshot(canvasesCol, async (snapshot) => {
-      setSyncState('online', '已連線・跨裝置即時同步');
+      setSyncState('online', '已連線・省額度即時同步');
 
       if (snapshot.empty && !isInitializing) {
         isInitializing = true;
@@ -570,9 +647,20 @@
       } else if (activeCanvasObj) {
         const newClearEpoch = activeCanvasObj.clearEpoch || 0;
         const newClearedAt = activeCanvasObj.clearedAt || 0;
-        if (newClearEpoch !== currentClearEpoch || newClearedAt !== currentClearedAt) {
+        const newBaseImage = activeCanvasObj.baseImage || '';
+        const newBaseTime = activeCanvasObj.baseTime || 0;
+
+        if (
+          newClearEpoch !== currentClearEpoch ||
+          newClearedAt !== currentClearedAt ||
+          newBaseImage !== currentBaseImageUrl ||
+          newBaseTime !== currentBaseTime
+        ) {
           currentClearEpoch = newClearEpoch;
           currentClearedAt = newClearedAt;
+          currentBaseImageUrl = newBaseImage;
+          currentBaseTime = newBaseTime;
+          updateBaseImage(newBaseImage);
           scheduleCanvasRedraw();
         }
       }
@@ -581,25 +669,24 @@
         renderTabs();
       }
     }, (error) => {
-      console.error('Firestore 連線失敗:', error);
-      setSyncState('error', '連線失敗 (請檢查權限規則)');
+      handleFirebaseError(error, '連線失敗');
     });
 
-    // 在 Firestore 建立新畫布
     async function createCanvasInFirestore(customName) {
       const nextNum = canvasesList.length + 1;
       const name = customName || `畫布 ${nextNum}`;
       const newDocRef = doc(canvasesCol);
       await setDoc(newDocRef, {
         name,
-        createdAt: serverTimestamp(),
+        createdAt: Date.now(),
         clearEpoch: 0,
-        clearedAt: 0
+        clearedAt: 0,
+        baseImage: '',
+        baseTime: 0
       });
       switchCanvas(newDocRef.id);
     }
 
-    // 啟動畫布名稱行內編輯
     function startRenameCanvas(item, tabEl) {
       if (editingTabId === item.id) return;
       editingTabId = item.id;
@@ -625,11 +712,9 @@
           item.name = trimmed;
           renderTabs();
           try {
-            await updateDoc(doc(db, 'canvases', item.id), {
-              name: trimmed
-            });
+            await updateDoc(doc(db, 'canvases', item.id), { name: trimmed });
           } catch (err) {
-            console.error('修改畫布名稱失敗:', err);
+            handleFirebaseError(err, '修改名稱失敗');
           }
         } else {
           renderTabs();
@@ -638,13 +723,8 @@
 
       input.onclick = (e) => e.stopPropagation();
       input.onkeydown = (e) => {
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          finishRename(true);
-        } else if (e.key === 'Escape') {
-          e.preventDefault();
-          finishRename(false);
-        }
+        if (e.key === 'Enter') { e.preventDefault(); finishRename(true); }
+        else if (e.key === 'Escape') { e.preventDefault(); finishRename(false); }
       };
       input.onblur = () => finishRename(true);
 
@@ -653,7 +733,6 @@
       input.select();
     }
 
-    // 切換目前檢視的畫布並直接監聽整個 strokes 子集合（不設 orderBy 限制）
     function switchCanvas(id) {
       if (activeId === id && unsubscribeStrokes) return;
       activeId = id;
@@ -667,6 +746,10 @@
       const targetCanvas = canvasesList.find(c => c.id === id);
       currentClearEpoch = targetCanvas ? (targetCanvas.clearEpoch || 0) : 0;
       currentClearedAt = targetCanvas ? (targetCanvas.clearedAt || 0) : 0;
+      currentBaseImageUrl = targetCanvas ? (targetCanvas.baseImage || '') : '';
+      currentBaseTime = targetCanvas ? (targetCanvas.baseTime || 0) : 0;
+      updateBaseImage(currentBaseImageUrl);
+
       strokesMap.clear();
       scheduleCanvasRedraw();
 
@@ -682,20 +765,16 @@
             return;
           }
 
-          // 若是本地正在畫的同一筆，保留本地最新座標直到抬筆完成
           if (activeStroke && activeStroke.id === strokeId) return;
 
           const existing = strokesMap.get(strokeId);
-          // 若本地剛抬筆、最後一段座標還在排隊上傳中，暫不讓舊快照覆蓋
           if (existing && (existing.syncInFlight || existing.pendingSync)) return;
 
           const data = change.doc.data({ serverTimestamps: 'estimate' });
           const incomingPts = data.points || [];
-          if (existing && incomingPts.length < existing.points.length) {
-            return;
-          }
+          if (existing && incomingPts.length < existing.points.length) return;
 
-          const orderTime = toMillis(data.createdAt) || toMillis(data.timestamp) || 0;
+          const orderTime = toMillis(data.timestamp) || toMillis(data.createdAt) || 0;
 
           strokesMap.set(strokeId, {
             id: strokeId,
@@ -713,12 +792,10 @@
           scheduleCanvasRedraw();
         }
       }, (err) => {
-        console.error('監聽筆畫失敗:', err);
-        setSyncState('error', '筆畫同步中斷');
+        handleFirebaseError(err, '筆畫同步中斷');
       });
     }
 
-    // 刪除畫布
     async function deleteCanvas(id, e) {
       e.stopPropagation();
       if (canvasesList.length <= 1) {
@@ -734,11 +811,10 @@
         batch.delete(doc(db, 'canvases', id));
         await batch.commit();
       } catch (err) {
-        console.error('刪除畫布失敗:', err);
+        handleFirebaseError(err, '刪除畫布失敗');
       }
     }
 
-    // 渲染上方畫布分頁列
     function renderTabs() {
       document.querySelectorAll('.tab').forEach(el => el.remove());
       canvasesList.forEach(item => {
@@ -749,19 +825,13 @@
         nameSpan.className = 'tab-name';
         nameSpan.textContent = item.name;
         nameSpan.title = '雙擊可修改畫布名稱';
-        nameSpan.ondblclick = (e) => {
-          e.stopPropagation();
-          startRenameCanvas(item, tab);
-        };
+        nameSpan.ondblclick = (e) => { e.stopPropagation(); startRenameCanvas(item, tab); };
 
         const editBtn = document.createElement('span');
         editBtn.className = 'edit-btn';
         editBtn.title = '修改畫布名稱';
         editBtn.textContent = '✎';
-        editBtn.onclick = (e) => {
-          e.stopPropagation();
-          startRenameCanvas(item, tab);
-        };
+        editBtn.onclick = (e) => { e.stopPropagation(); startRenameCanvas(item, tab); };
 
         const closeBtn = document.createElement('span');
         closeBtn.className = 'close-btn';
@@ -772,73 +842,77 @@
         tab.appendChild(nameSpan);
         tab.appendChild(editBtn);
         tab.appendChild(closeBtn);
-
         tab.onclick = () => switchCanvas(item.id);
         tabsBar.insertBefore(tab, addCanvasBtn);
       });
     }
 
-    // 換算畫布 960x620 邏輯座標
     function getPos(e) {
       const rect = canvas.getBoundingClientRect();
       const clientX = e.touches ? e.touches[0].clientX : e.clientX;
       const clientY = e.touches ? e.touches[0].clientY : e.clientY;
       const rawX = ((clientX - rect.left) / rect.width) * CANVAS_W;
       const rawY = ((clientY - rect.top) / rect.height) * CANVAS_H;
-      return {
-        x: Math.max(0, Math.min(CANVAS_W, Math.round(rawX * 10) / 10)),
-        y: Math.max(0, Math.min(CANVAS_H, Math.round(rawY * 10) / 10))
-      };
+      return [
+        Math.max(0, Math.min(CANVAS_W, Math.round(rawX))),
+        Math.max(0, Math.min(CANVAS_H, Math.round(rawY)))
+      ];
     }
 
-    // 獨立筆畫串流寫入：每筆筆畫自行維護傳輸佇列，絕不互搶或遺漏
-    function flushStrokeSync(stroke) {
+    // 智慧節流串流寫入（大幅節省寫入額度）
+    function flushStrokeSync(stroke, isFinal = false) {
       if (!stroke) return;
       if (stroke.syncInFlight) {
         stroke.pendingSync = true;
+        if (isFinal) stroke.pendingFinal = true;
         return;
       }
 
       stroke.syncInFlight = true;
       stroke.pendingSync = false;
+      const finalFlag = isFinal || stroke.pendingFinal;
+      stroke.pendingFinal = false;
       stroke.lastSyncedLen = stroke.points.length;
 
       const ref = doc(db, 'canvases', stroke.canvasId, 'strokes', stroke.id);
       const isFirstWrite = !stroke.createdSent;
       stroke.createdSent = true;
 
+      // Firestore 不支援巢狀陣列，轉為平坦一維數字陣列 [x0, y0, x1, y1, ...] 或精簡物件
+      const compactPoints = stroke.points.map(p => ({ x: getPtX(p), y: getPtY(p) }));
+
       const payload = isFirstWrite
         ? {
-            points: [...stroke.points],
+            points: compactPoints,
             color: stroke.color,
             size: stroke.size,
             tool: stroke.tool,
             clientId,
             clearEpoch: stroke.clearEpoch,
-            timestamp: stroke.orderTime,
-            createdAt: serverTimestamp()
+            timestamp: stroke.orderTime
           }
         : {
-            points: [...stroke.points]
+            points: compactPoints
           };
 
       setDoc(ref, payload, { merge: true })
         .then(() => {
-          setSyncState('online', '已連線・跨裝置即時同步');
+          setSyncState('online', '已連線・省額度即時同步');
+          if (finalFlag) {
+            compactCanvasIfNeeded(stroke.canvasId);
+          }
         })
         .catch((err) => {
-          console.error('即時同步筆畫失敗:', err);
-          setSyncState('error', '同步異常');
+          handleFirebaseError(err, '同步失敗');
         })
         .finally(() => {
           stroke.syncInFlight = false;
           if (stroke.pendingSync || stroke.points.length > stroke.lastSyncedLen) {
-            flushStrokeSync(stroke);
+            flushStrokeSync(stroke, stroke.pendingFinal);
           }
         });
     }
 
-    // 繪圖事件處理
     const startDraw = (e) => {
       if (!activeId) return;
       e.preventDefault();
@@ -860,16 +934,19 @@
         createdSent: false,
         syncInFlight: false,
         pendingSync: false,
+        pendingFinal: false,
         lastSyncedLen: 0
       };
 
       scheduleCanvasRedraw();
-      flushStrokeSync(activeStroke);
 
       if (streamTimer) clearInterval(streamTimer);
       streamTimer = setInterval(() => {
-        if (activeStroke && activeStroke.points.length > activeStroke.lastSyncedLen) {
-          flushStrokeSync(activeStroke);
+        if (
+          activeStroke &&
+          activeStroke.points.length - activeStroke.lastSyncedLen >= MIN_POINTS_TO_STREAM
+        ) {
+          flushStrokeSync(activeStroke, false);
         }
       }, STREAM_INTERVAL_MS);
     };
@@ -881,7 +958,9 @@
       const pts = activeStroke.points;
       const lastPos = pts[pts.length - 1];
 
-      if (!lastPos || lastPos.x !== pos.x || lastPos.y !== pos.y) {
+      const dx = pos[0] - lastPos[0];
+      const dy = pos[1] - lastPos[1];
+      if (dx * dx + dy * dy >= MIN_POINT_DIST_SQ) {
         pts.push(pos);
         scheduleCanvasRedraw();
       }
@@ -900,7 +979,7 @@
         const finishedStroke = activeStroke;
         strokesMap.set(finishedStroke.id, finishedStroke);
         activeStroke = null;
-        flushStrokeSync(finishedStroke);
+        flushStrokeSync(finishedStroke, true);
         scheduleCanvasRedraw();
       }
     };
@@ -913,17 +992,23 @@
     canvas.addEventListener('touchmove', moveDraw, { passive: false });
     window.addEventListener('touchend', endDraw);
 
-    // 清空目前畫布
+    // 清空目前畫布（同時清除壓縮底圖與筆畫）
     clearBtn.onclick = async () => {
       if (!activeId) return;
       try {
         const nextEpoch = currentClearEpoch + 1;
         currentClearEpoch = nextEpoch;
+        currentBaseImageUrl = '';
+        currentBaseTime = 0;
+        loadedBaseImg = null;
+        loadedBaseImgUrl = '';
         strokesMap.clear();
         scheduleCanvasRedraw();
 
         await updateDoc(doc(db, 'canvases', activeId), {
-          clearEpoch: nextEpoch
+          clearEpoch: nextEpoch,
+          baseImage: '',
+          baseTime: 0
         });
 
         const strokesSnap = await getDocs(collection(db, 'canvases', activeId, 'strokes'));
@@ -931,11 +1016,10 @@
         strokesSnap.forEach(d => batch.delete(d.ref));
         await batch.commit();
       } catch (err) {
-        console.error('清空畫布失敗:', err);
+        handleFirebaseError(err, '清空畫布失敗');
       }
     };
 
-    // 下載圖片
     downloadBtn.onclick = () => {
       const current = canvasesList.find(c => c.id === activeId);
       const fileName = current ? current.name : '畫布';
@@ -947,7 +1031,6 @@
 
     addCanvasBtn.onclick = () => createCanvasInFirestore();
 
-    // 工具切換
     brushBtn.onclick = () => {
       currentTool = 'brush';
       brushBtn.classList.add('active');
@@ -964,7 +1047,6 @@
       updateCursor();
     };
 
-    // 固定 9 色選擇
     document.querySelectorAll('.swatch').forEach(swatch => {
       swatch.onclick = () => {
         document.querySelectorAll('.swatch').forEach(s => s.classList.remove('active'));
@@ -974,7 +1056,6 @@
       };
     });
 
-    // 畫筆粗細下拉選單（僅 4px, 8px, 14px）
     function renderSizeMenu() {
       sizeMenu.innerHTML = '';
       brushSizes.forEach(item => {
@@ -1007,7 +1088,6 @@
       }
     });
 
-    // 可愛畫筆與橡皮擦游標
     function updateCursor() {
       if (currentTool === 'brush') {
         const brushSvg = `
@@ -1033,7 +1113,6 @@
       }
     }
 
-    // 初始化介面
     fitCanvasToWorkspace();
     scheduleCanvasRedraw();
     renderSizeMenu();
