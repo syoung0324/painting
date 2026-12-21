@@ -269,6 +269,230 @@
       border-radius: 4px;
       cursor: var(--canvas-cursor);
     }
+
+    /* ================= 寶可夢搞笑清空確認彈窗 ================= */
+    .poke-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.72);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 9999;
+      animation: pokeFadeIn 0.2s ease-out;
+    }
+    .poke-overlay.open {
+      display: flex;
+    }
+    @keyframes pokeFadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+
+    .poke-modal {
+      width: min(440px, 100%);
+      background: #fef9c3;
+      border: 5px solid #2c3e50;
+      border-radius: 18px;
+      box-shadow: 0 12px 0 rgba(0, 0, 0, 0.25), 0 24px 48px rgba(0, 0, 0, 0.35);
+      overflow: hidden;
+      animation: pokePopIn 0.28s cubic-bezier(0.22, 1.4, 0.36, 1);
+    }
+    @keyframes pokePopIn {
+      from { transform: scale(0.65) rotate(-4deg); opacity: 0; }
+      to { transform: scale(1) rotate(0deg); opacity: 1; }
+    }
+    .poke-modal.boom {
+      animation: pokeBoomShake 0.45s ease-in-out;
+    }
+    @keyframes pokeBoomShake {
+      0%, 100% { transform: translate(0, 0) scale(1); }
+      15% { transform: translate(-12px, -6px) rotate(-3deg) scale(1.04); filter: brightness(1.4); }
+      30% { transform: translate(12px, 8px) rotate(3deg) scale(0.98); filter: brightness(1.8); }
+      45% { transform: translate(-10px, 4px) rotate(-2deg) scale(1.05); }
+      65% { transform: translate(8px, -6px) rotate(2deg); }
+      85% { transform: translate(-4px, 2px) scale(0.96); opacity: 0.4; }
+    }
+
+    .poke-header {
+      background: linear-gradient(90deg, #e74c3c 0%, #c0392b 100%);
+      color: #fff;
+      padding: 10px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 4px solid #2c3e50;
+      font-weight: 800;
+      font-size: 15px;
+      letter-spacing: 0.5px;
+    }
+    .poke-hp-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      background: #2c3e50;
+      padding: 3px 8px;
+      border-radius: 99px;
+    }
+    .poke-hp-bar {
+      width: 58px;
+      height: 8px;
+      background: #475569;
+      border-radius: 99px;
+      overflow: hidden;
+    }
+    .poke-hp-fill {
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(90deg, #facc15, #ef4444);
+      animation: hpPulse 0.7s infinite alternate;
+    }
+    @keyframes hpPulse {
+      from { width: 100%; }
+      to { width: 18%; }
+    }
+
+    .poke-stage {
+      position: relative;
+      background: radial-gradient(circle at 50% 60%, #fffbeb 0%, #fde68a 65%, #f59e0b 100%);
+      padding: 20px 16px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 18px;
+      border-bottom: 4px solid #2c3e50;
+      overflow: hidden;
+    }
+
+    /* 抱頭發抖小鴨動畫 */
+    .poke-duck {
+      width: 106px;
+      height: 106px;
+      animation: duckPanic 0.22s infinite alternate;
+      transform-origin: center bottom;
+      filter: drop-shadow(0 6px 0 rgba(44, 62, 80, 0.2));
+    }
+    @keyframes duckPanic {
+      0% { transform: rotate(-4deg) translateY(0); }
+      100% { transform: rotate(4deg) translateY(-5px); }
+    }
+
+    /* 瘋狂搖晃精靈球 */
+    .poke-ball {
+      width: 68px;
+      height: 68px;
+      animation: ballWiggle 0.9s infinite ease-in-out;
+      transform-origin: center 80%;
+      filter: drop-shadow(0 5px 0 rgba(44, 62, 80, 0.22));
+    }
+    @keyframes ballWiggle {
+      0%, 55%, 100% { transform: rotate(0deg); }
+      65% { transform: rotate(-22deg); }
+      75% { transform: rotate(22deg); }
+      85% { transform: rotate(-14deg); }
+      95% { transform: rotate(10deg); }
+    }
+
+    .sweat-drop {
+      animation: sweatJump 0.65s infinite ease-in-out;
+    }
+    @keyframes sweatJump {
+      0% { transform: translateY(0); opacity: 1; }
+      100% { transform: translateY(-10px); opacity: 0.2; }
+    }
+
+    .poke-dialog-box {
+      background: #ffffff;
+      margin: 14px;
+      padding: 14px 16px;
+      border: 4px solid #2c3e50;
+      border-radius: 12px;
+      font-size: 15px;
+      line-height: 1.65;
+      color: #1e293b;
+      font-weight: 600;
+      box-shadow: inset 0 -3px 0 #e2e8f0;
+    }
+    .poke-canvas-name {
+      color: #c0392b;
+      background: #fee2e2;
+      padding: 1px 6px;
+      border-radius: 5px;
+    }
+    .poke-move-name {
+      color: #7e22ce;
+      font-weight: 800;
+    }
+
+    .poke-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      padding: 0 14px 16px;
+    }
+    .poke-btn {
+      padding: 11px 12px;
+      border: 3px solid #2c3e50;
+      border-radius: 10px;
+      font-size: 15px;
+      font-weight: 800;
+      cursor: pointer;
+      transition: transform 0.1s, box-shadow 0.1s, background 0.15s;
+      box-shadow: 0 4px 0 #2c3e50;
+    }
+    .poke-btn:active {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 #2c3e50;
+    }
+    .poke-btn-cancel {
+      background: #38bdf8;
+      color: #0f172a;
+    }
+    .poke-btn-cancel:hover {
+      background: #0ea5e9;
+      color: #fff;
+    }
+    .poke-btn-confirm {
+      background: #f87171;
+      color: #ffffff;
+    }
+    .poke-btn-confirm:hover {
+      background: #ef4444;
+      animation: btnJitter 0.2s infinite;
+    }
+    @keyframes btnJitter {
+      0% { transform: translate(-1px, 0); }
+      50% { transform: translate(1px, -1px); }
+      100% { transform: translate(0, 1px); }
+    }
+
+    /* 搞笑狀態吐司提示 */
+    .poke-toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%) translateY(90px);
+      background: #2c3e50;
+      color: #fef08a;
+      border: 3px solid #facc15;
+      padding: 10px 20px;
+      border-radius: 99px;
+      font-weight: 800;
+      font-size: 14px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.3);
+      z-index: 10000;
+      opacity: 0;
+      pointer-events: none;
+      transition: transform 0.3s cubic-bezier(0.22, 1.4, 0.36, 1), opacity 0.25s;
+      white-space: nowrap;
+    }
+    .poke-toast.show {
+      transform: translateX(-50%) translateY(0);
+      opacity: 1;
+    }
   </style>
 </head>
 <body>
@@ -328,6 +552,67 @@
     <canvas id="mainCanvas" width="960" height="620"></canvas>
   </div>
 
+  <!-- 寶可夢搞笑清空確認彈窗 -->
+  <div class="poke-overlay" id="pokeClearOverlay" role="dialog" aria-modal="true" aria-labelledby="pokeDialogTitle">
+    <div class="poke-modal" id="pokeModal">
+      <div class="poke-header">
+        <span id="pokeDialogTitle">⚠️ 野生的「手滑清空怪」出現了！</span>
+        <span class="poke-hp-wrap">
+          <span>畫作HP</span>
+          <span class="poke-hp-bar"><span class="poke-hp-fill"></span></span>
+        </span>
+      </div>
+
+      <div class="poke-stage">
+        <!-- 瘋狂抱頭飆汗黃鴨 -->
+        <svg class="poke-duck" viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg">
+          <!-- 三根呆毛 -->
+          <path d="M55 24 L48 10 M60 22 L60 7 M65 24 L72 10" stroke="#2c3e50" stroke-width="4" stroke-linecap="round"/>
+          <!-- 身體 -->
+          <ellipse cx="60" cy="84" rx="34" ry="26" fill="#facc15" stroke="#2c3e50" stroke-width="4"/>
+          <!-- 頭 -->
+          <circle cx="60" cy="48" r="28" fill="#fde047" stroke="#2c3e50" stroke-width="4"/>
+          <!-- 抱頭的手 -->
+          <ellipse cx="32" cy="46" rx="11" ry="18" transform="rotate(-18 32 46)" fill="#facc15" stroke="#2c3e50" stroke-width="4"/>
+          <ellipse cx="88" cy="46" rx="11" ry="18" transform="rotate(18 88 46)" fill="#facc15" stroke="#2c3e50" stroke-width="4"/>
+          <!-- 崩潰眼神 -->
+          <circle cx="49" cy="45" r="7.5" fill="#ffffff" stroke="#2c3e50" stroke-width="3"/>
+          <circle cx="71" cy="45" r="7.5" fill="#ffffff" stroke="#2c3e50" stroke-width="3"/>
+          <circle cx="49" cy="45" r="2.2" fill="#2c3e50"/>
+          <circle cx="71" cy="45" r="2.2" fill="#2c3e50"/>
+          <!-- 扁扁嘴巴 -->
+          <path d="M46 57 Q60 66 74 57 Q72 68 60 68 Q48 68 46 57 Z" fill="#fef08a" stroke="#2c3e50" stroke-width="3" stroke-linejoin="round"/>
+          <!-- 飆汗水滴 -->
+          <path class="sweat-drop" d="M22 28 Q16 38 22 42 Q28 38 22 28 Z" fill="#38bdf8" stroke="#2c3e50" stroke-width="2.5"/>
+          <path class="sweat-drop" style="animation-delay:0.25s" d="M98 24 Q92 34 98 38 Q104 34 98 24 Z" fill="#38bdf8" stroke="#2c3e50" stroke-width="2.5"/>
+        </svg>
+
+        <!-- 搖晃精靈球 -->
+        <svg class="poke-ball" viewBox="0 0 80 80" xmlns="http://www.w3.org/2000/svg">
+          <circle cx="40" cy="40" r="34" fill="#ffffff" stroke="#2c3e50" stroke-width="5"/>
+          <path d="M6 40 A34 34 0 0 1 74 40 Z" fill="#ef4444" stroke="#2c3e50" stroke-width="5"/>
+          <line x1="6" y1="40" x2="74" y2="40" stroke="#2c3e50" stroke-width="6"/>
+          <circle cx="40" cy="40" r="11" fill="#ffffff" stroke="#2c3e50" stroke-width="5"/>
+          <circle cx="40" cy="40" r="4.5" fill="#cbd5e1"/>
+        </svg>
+      </div>
+
+      <div class="poke-dialog-box">
+        等等！訓練家冷靜一下啊！<br/>
+        你確定要對 <span class="poke-canvas-name" id="pokeTargetName">畫布 1</span> 使出 <span class="poke-move-name">『大爆炸』</span> 嗎？<br/>
+        <span style="font-size:13px; color:#64748b;">一旦清空，大家的靈魂大作都會化成煙霧消失喔～💦</span>
+      </div>
+
+      <div class="poke-actions">
+        <button type="button" class="poke-btn poke-btn-cancel" id="pokeCancelBtn">🏃 逃跑！(保留畫布)</button>
+        <button type="button" class="poke-btn poke-btn-confirm" id="pokeConfirmBtn">💥 確定清空！</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 搞笑提示吐司 -->
+  <div class="poke-toast" id="pokeToast"></div>
+
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
     import {
@@ -371,6 +656,15 @@
     const clearBtn = document.getElementById('clearBtn');
     const downloadBtn = document.getElementById('downloadBtn');
 
+    // 寶可夢彈窗 DOM
+    const pokeClearOverlay = document.getElementById('pokeClearOverlay');
+    const pokeModal = document.getElementById('pokeModal');
+    const pokeTargetName = document.getElementById('pokeTargetName');
+    const pokeCancelBtn = document.getElementById('pokeCancelBtn');
+    const pokeConfirmBtn = document.getElementById('pokeConfirmBtn');
+    const pokeToast = document.getElementById('pokeToast');
+    let toastTimer = null;
+
     const sizeGroup = document.getElementById('sizeGroup');
     const sizeDropdown = document.getElementById('sizeDropdown');
     const sizeTrigger = document.getElementById('sizeTrigger');
@@ -386,8 +680,8 @@
     const ERASER_SIZE = 22;
     const CANVAS_W = 960;
     const CANVAS_H = 620;
-    const MIN_POINT_DIST_SQ = 4;    // 移動至少 2px 取樣，兼顧滑順度與低流量
-    const STREAM_INTERVAL_MS = 35;  // WebSocket 35ms 高速即時串流
+    const MIN_POINT_DIST_SQ = 4;
+    const STREAM_INTERVAL_MS = 35;
 
     let canvasesList = [];
     let activeId = null;
@@ -406,6 +700,16 @@
     let isDrawing = false;
     let activeStroke = null;
     let streamTimer = null;
+
+    // 顯示寶可夢搞笑提示吐司
+    function showPokeToast(message) {
+      pokeToast.textContent = message;
+      pokeToast.classList.add('show');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        pokeToast.classList.remove('show');
+      }, 2400);
+    }
 
     // 精準等比例縮放畫布
     function fitCanvasToWorkspace() {
@@ -460,7 +764,6 @@
       }
     }
 
-    // 監聽 Realtime Database 真實 WebSocket 連線狀態
     onValue(ref(db, '.info/connected'), (snap) => {
       if (hasPermissionError) return;
       if (snap.val() === true) {
@@ -523,7 +826,6 @@
       });
     }
 
-    // 監聽畫布清單
     const canvasesRef = ref(db, 'canvases');
 
     onValue(canvasesRef, async (snapshot) => {
@@ -655,7 +957,6 @@
       scheduleCanvasRedraw();
     }
 
-    // 切換畫布並訂閱 Realtime Database 筆畫節點
     function switchCanvas(id) {
       if (activeId === id && strokeUnsubs.length > 0) return;
       activeId = id;
@@ -754,7 +1055,6 @@
       ];
     }
 
-    // 序列化即時串流寫入 Realtime Database
     function flushStrokeSync(stroke) {
       if (!stroke) return;
       if (stroke.syncInFlight) {
@@ -875,9 +1175,47 @@
     canvas.addEventListener('touchmove', moveDraw, { passive: false });
     window.addEventListener('touchend', endDraw);
 
-    // 清空目前畫布
-    clearBtn.onclick = async () => {
+    // ================= 清空畫布（寶可夢搞笑二次確認流程） =================
+    function openPokeClearModal() {
       if (!activeId) return;
+      const current = canvasesList.find(c => c.id === activeId);
+      pokeTargetName.textContent = current ? current.name : '目前畫布';
+      pokeModal.classList.remove('boom');
+      pokeConfirmBtn.disabled = false;
+      pokeClearOverlay.classList.add('open');
+    }
+
+    function closePokeClearModal(showEscapeToast = false) {
+      pokeClearOverlay.classList.remove('open');
+      pokeModal.classList.remove('boom');
+      pokeConfirmBtn.disabled = false;
+      if (showEscapeToast) {
+        showPokeToast('🏃 逃跑成功！好險畫布平安無事～');
+      }
+    }
+
+    clearBtn.onclick = () => openPokeClearModal();
+
+    pokeCancelBtn.onclick = () => closePokeClearModal(true);
+
+    pokeClearOverlay.onclick = (e) => {
+      if (e.target === pokeClearOverlay) closePokeClearModal(true);
+    };
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && pokeClearOverlay.classList.contains('open')) {
+        closePokeClearModal(true);
+      }
+    });
+
+    pokeConfirmBtn.onclick = async () => {
+      if (!activeId) return;
+      pokeConfirmBtn.disabled = true;
+      pokeModal.classList.add('boom');
+
+      // 等待搞笑震動爆炸動畫播放完畢再執行清空
+      await new Promise(resolve => setTimeout(resolve, 420));
+
       try {
         const nextEpoch = currentClearEpoch + 1;
         currentClearEpoch = nextEpoch;
@@ -886,7 +1224,11 @@
 
         await update(ref(db, `canvases/${activeId}`), { clearEpoch: nextEpoch });
         await remove(ref(db, `strokes/${activeId}`));
+
+        closePokeClearModal(false);
+        showPokeToast('💥 效果絕佳！畫布已經變成一片白紙啦～');
       } catch (err) {
+        closePokeClearModal(false);
         handleDbError(err, '清空畫布失敗');
       }
     };
