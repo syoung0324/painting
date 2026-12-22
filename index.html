@@ -153,10 +153,29 @@
       color: #fff;
       border-color: #2980b9;
     }
-    .tool-btn.danger:hover {
-      background: #e74c3c;
-      color: #fff;
-      border-color: #c0392b;
+
+    /* 純圖片清空按鈕 */
+    .tool-btn.clear-icon-btn {
+      padding: 4px;
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 8px;
+      line-height: 0;
+      transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+    }
+    .tool-btn.clear-icon-btn img {
+      width: 34px;
+      height: 34px;
+      object-fit: contain;
+      display: block;
+    }
+    .tool-btn.clear-icon-btn:hover {
+      background: #fee2e2;
+      border-color: #fca5a5;
+      transform: scale(1.08);
+    }
+    .tool-btn.clear-icon-btn:active {
+      transform: scale(0.95);
     }
 
     /* 固定色票 */
@@ -545,34 +564,14 @@
     </div>
 
     <div class="tool-group" style="margin-left:auto;">
-      <button class="tool-btn danger" id="clearBtn">
-        <svg width="20" height="20" viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <!-- 左上動態弧線 -->
-          <path d="M8 38 Q16 27 28 24"/>
-          <path d="M13 46 Q20 38 28 35"/>
-
-          <!-- 右上與左下閃亮星星 -->
-          <path d="M78 8 Q79 20 88 21 Q79 22 78 34 Q77 22 68 21 Q77 20 78 8 Z"/>
-          <path d="M19 60 Q20 70 28 71 Q20 72 19 82 Q18 72 10 71 Q18 70 19 60 Z"/>
-
-          <!-- 抹布本體與皺摺 -->
-          <path d="M31 24 C40 16, 48 22, 56 17 C62 14, 67 22, 70 30"/>
-          <path d="M31 24 C27 32, 22 38, 22 45 C22 52, 32 58, 35 66 C37 74, 42 78, 55 68"/>
-          <path d="M38 35 Q36 44 33 50"/>
-          <path d="M40 43 Q39 50 37 56"/>
-
-          <!-- 手掌與手指 -->
-          <path d="M51 31 C55 26, 61 28, 66 34 L73 43 C77 48, 76 55, 73 61 L60 72 C53 69, 46 61, 42 54 C39 49, 44 45, 49 50 L43 40 C40 36, 44 32, 49 36 L47 34 C45 31, 48 29, 51 31 Z"/>
-          <path d="M49 36 L58 47"/>
-          <path d="M44 40 L54 52"/>
-          <path d="M52 31 L63 43"/>
-
-          <!-- 袖口 -->
-          <path d="M68 79 L79 65 L92 75 L80 90 Z"/>
-          <path d="M60 72 L68 79"/>
-          <path d="M73 61 L79 65"/>
-        </svg>
-        <span>清空目前畫布</span>
+      <button
+        type="button"
+        class="tool-btn clear-icon-btn"
+        id="clearBtn"
+        title="清空目前畫布"
+        aria-label="清空目前畫布"
+      >
+        <img src="彩色抹布.png" alt="清空目前畫布" />
       </button>
 
       <button class="tool-btn" id="downloadBtn">
